@@ -88,11 +88,32 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # 私有仓库 + 免费计划没有 Pages 权限，先探测一下，没有就跳过部署，别让流水线变红
+      - name: 检查 Pages 是否可用
+        id: pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/pages")
+          private=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}" | grep -o '"private": *[a-z]*' | head -1)
+          if [ "$code" = "200" ] || [ "$private" = '"private": false' ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::仓库尚未启用 Pages（私有仓库需要付费计划）。把仓库设为公开，或在 Settings → Pages 选择 GitHub Actions，下次推送即会自动部署。"
+          fi
+
       - uses: actions/configure-pages@v5
+        if: steps.pages.outputs.available == 'true'
         with:
-          enablement: true # 首次运行时自动开启 Pages，省得手动去设置里点
+          enablement: true # 公开仓库首次运行时可自动开启 Pages
       - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outputs.available == 'true'
         with:
           path: dist
       - id: deployment
+        if: steps.pages.outputs.available == 'true'
         uses: actions/deploy-pages@v4
