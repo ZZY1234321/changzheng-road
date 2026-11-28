@@ -6,7 +6,7 @@ import type { Composition, Difficulty, FormationId, GameState, BattleActionId } 
 import { clear, h, on } from './dom';
 import { fxText } from './format';
 import { renderMap } from './map';
-import { createRouteMap, type RouteMap } from './phaserMap';
+import type { RouteMap } from './phaserMap';
 import { renderStage, type StageApi } from './stage';
 
 export interface ShellApi extends Omit<StageApi, 'open'> {
@@ -72,8 +72,25 @@ export function mount(root: HTMLElement, api: ShellApi): Shell {
     h('li', { text: '会宁会师 1936.10' }),
   );
   const mapbox = h('aside', { class: 'mapbox' }, mapHost, mapSvg, mapAlt);
-  const route: RouteMap | null = createRouteMap(mapHost);
-  if (!route) mapSvg.removeAttribute('hidden');
+
+  // Phaser 有 1 MB 多，单独分包、晚一步加载：先让 SVG 版顶住首屏，
+  // 引擎到位后再接管，首屏不必等它下载完。
+  let route: RouteMap | null = null;
+  let lastState: GameState | null = null;
+  mapSvg.removeAttribute('hidden');
+  void (async () => {
+    try {
+      const { createRouteMap } = await import('./phaserMap');
+      if (!mapHost.isConnected) return;
+      const created = createRouteMap(mapHost);
+      if (!created) return; // 建不起来就继续用 SVG
+      route = created;
+      mapSvg.setAttribute('hidden', '');
+      if (lastState) route.update(lastState);
+    } catch {
+      // 分包加载失败也只是没有画布，SVG 版照常显示
+    }
+  })();
   const stage = h('section', { id: 'stage', class: 'stage', 'aria-live': 'polite' });
   const layout = h('main', { class: 'layout' }, mapbox, stage);
 
@@ -308,7 +325,7 @@ export function mount(root: HTMLElement, api: ShellApi): Shell {
       sheet.append(
         h('p', {
           class: 'hint',
-          text: `版本 v0.6.0（存档格式 v${VERSION}）· TypeScript + Vite · 关卡数据可配置`,
+          text: `版本 v0.7.0（存档格式 v${VERSION}）· TypeScript + Vite · 关卡数据可配置`,
         }),
       );
     }
@@ -320,6 +337,7 @@ export function mount(root: HTMLElement, api: ShellApi): Shell {
 
   function update(s: GameState): void {
     state = s;
+    lastState = s;
     renderHeader(s);
     renderRes(s);
     if (route) route.update(s);

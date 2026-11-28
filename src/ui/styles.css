@@ -206,6 +206,10 @@ button {
   min-height: 0;
   font-family: inherit;
 }
+/* SVG 元素不认 HTML 的 hidden 属性，画布接管后要靠这条把底图真正藏掉 */
+#map[hidden] {
+  display: none;
+}
 .stage {
   background: var(--paper-2);
   border: 1px solid var(--line);

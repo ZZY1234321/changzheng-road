@@ -33,12 +33,15 @@ test.describe('TC-01 关卡加载', () => {
     await expect(page.locator('#stage .choice')).toHaveCount(3);
 
     // 路线图要么是 Phaser 画布，要么退回了 SVG，都算加载成功
+    // 首屏先用 SVG 顶上，Phaser 引擎分包到位后接管成画布
     const mapMode = await page.evaluate(() => {
       if (document.querySelector('#map-ph canvas')) return 'canvas';
       const svg = document.querySelector('#map');
       return svg && !svg.hasAttribute('hidden') ? 'svg' : 'none';
     });
     expect(mapMode).not.toBe('none');
+    await expect(page.locator('#map-ph canvas')).toBeAttached({ timeout: 20_000 });
+    await expect(page.locator('#map')).toBeHidden();
 
     const loadMs = await page.evaluate(() =>
       Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd ?? 0),
