@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 类型检查 · 规范 · 单元测试 · 构建 · 端到端
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      # 代码风格：ESLint 查错，Prettier 查格式
+      - name: 代码规范
+        run: |
+          pnpm lint
+          pnpm format:check
+
+      # 单元测试并检查核心模块覆盖率（低于阈值直接失败）
+      - name: 单元测试与覆盖率
+        run: pnpm test:coverage
+
+      - name: 构建 Web 版与单文件版
+        run: |
+          pnpm build
+          pnpm build:standalone
+
+      # CI 的 ubuntu 镜像自带 Chrome，配置里用 channel: chrome，无需下载浏览器
+      - name: 端到端测试
+        run: pnpm test:e2e
+        env:
+          CI: true
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: changzheng-web
+          path: |
+            dist
+            dist-standalone
+          retention-days: 14
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            coverage
+            playwright-report
+          retention-days: 14
+
+  deploy:
+    name: 部署到 GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
