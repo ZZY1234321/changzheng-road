@@ -72,6 +72,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     permissions:
+      contents: read # 检出代码需要读权限，只给 pages 会导致 checkout 403
       pages: write
       id-token: write
     environment:
@@ -88,6 +89,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true # 首次运行时自动开启 Pages，省得手动去设置里点
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
