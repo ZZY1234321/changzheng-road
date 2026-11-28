@@ -8,6 +8,7 @@ import { fxText } from './format';
 import { renderMap } from './map';
 import type { RouteMap } from './phaserMap';
 import { renderStage, type StageApi } from './stage';
+import { UI_SCALES, type Settings } from '../core/settings';
 
 export interface ShellApi extends Omit<StageApi, 'open'> {
   save: () => void;
@@ -16,6 +17,8 @@ export interface ShellApi extends Omit<StageApi, 'open'> {
   setDiff: (d: Difficulty) => void;
   guideDone: () => void;
   reset: () => void;
+  settings: () => Settings;
+  setSettings: (patch: Partial<Settings>) => void;
 }
 
 type ModalKind = 'wiki' | 'achv' | 'help' | 'settings' | 'guide' | null;
@@ -306,6 +309,63 @@ export function mount(root: HTMLElement, api: ShellApi): Shell {
         pills.append(b);
       }
       sheet.append(pills);
+
+      const cfg = api.settings();
+      const out = h('output', { text: `${cfg.volume}%` });
+      const range = h('input', {
+        type: 'range',
+        min: '0',
+        max: '100',
+        step: '5',
+        value: String(cfg.volume),
+        'aria-label': '音量',
+      });
+      const muteBtn = h('button', {
+        type: 'button',
+        class: `switch${api.settings().muted ? '' : ' on'}`,
+        text: api.settings().muted ? '关' : '开',
+        title: '音效开关',
+      });
+      const syncMuteBtn = (): void => {
+        muteBtn.textContent = api.settings().muted ? '关' : '开';
+        muteBtn.classList.toggle('on', !api.settings().muted);
+      };
+      on(range, 'input', () => {
+        const v = Number(range.value);
+        out.textContent = `${v}%`;
+        api.setSettings({ volume: v });
+        syncMuteBtn();
+      });
+      on(muteBtn, 'click', () => {
+        api.setSettings({ muted: !api.settings().muted });
+        syncMuteBtn();
+      });
+      sheet.append(
+        h('h3', { text: '声音' }),
+        h('div', { class: 'slider' }, h('span', { text: '音量' }), range, out),
+        h('div', { class: 'row' }, h('span', { text: '音效' }), muteBtn),
+      );
+      sheet.append(
+        h('p', { class: 'hint', text: '音效由程序现场合成，没有音频文件；音量与音效开关立即生效。' }),
+      );
+
+      sheet.append(h('h3', { text: '显示' }));
+      const scalePills = h('div', { class: 'pills' });
+      for (const opt of UI_SCALES) {
+        const b = h('button', {
+          type: 'button',
+          class: `pill${api.settings().uiScale === opt.id ? ' on' : ''}`,
+          text: opt.label,
+          title: opt.note,
+        });
+        on(b, 'click', () => {
+          api.setSettings({ uiScale: opt.id });
+          for (const other of scalePills.children) other.classList.remove('on');
+          b.classList.add('on');
+        });
+        scalePills.append(b);
+      }
+      sheet.append(scalePills);
 
       sheet.append(
         h('h3', { text: '行军与补给' }),

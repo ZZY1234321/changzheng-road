@@ -13,10 +13,13 @@ import { BrowserStorage, deserialize, serialize } from './core/save';
 import { BATTLE_ACTIONS } from './core/config';
 import { canAfford } from './core/resources';
 import type { BattleActionId, Composition, Difficulty, FormationId, GameState } from './core/types';
+import { loadSettings, saveSettings, zoomOf, type Settings } from './core/settings';
+import { createAudio, type Sfx } from './ui/audio';
 import { mount } from './ui/shell';
 import { selfTest } from './selftest';
 
 const storage = new BrowserStorage();
+let settings: Settings = loadSettings(storage);
 const GUIDE_KEY = 'changzheng-guide-seen';
 const params = new URLSearchParams(location.search);
 const TEST_MODE = params.has('selftest');
@@ -35,6 +38,14 @@ function persist(): void {
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app 容器');
 
+const audio = createAudio(() => settings);
+
+/** 界面缩放走 CSS zoom，等价于浏览器缩放，不会撑出横向滚动条 */
+function applySettings(): void {
+  app!.style.zoom = String(zoomOf(settings.uiScale));
+}
+applySettings();
+
 function readGuideSeen(): boolean {
   try {
     return localStorage.getItem(GUIDE_KEY) === '1';
@@ -45,24 +56,21 @@ function readGuideSeen(): boolean {
 
 const shell = mount(app, {
   choose(i: number) {
-    state = chooseOption(state, i);
-    after();
+    commit(chooseOption(state, i));
   },
   battle(a: BattleActionId) {
-    state = resolveBattleAction(state, a);
-    after();
+    commit(resolveBattleAction(state, a));
   },
   formation(f: FormationId) {
     state = setFormation(state, f);
-    after(false);
+    shell.update(state);
   },
   comp(c: Composition) {
     state = setComp(state, c);
-    after(false);
+    shell.update(state);
   },
   next() {
-    state = nextLevel(state);
-    after();
+    commit(nextLevel(state));
   },
   restart() {
     state = createGame(state.diff);
@@ -101,11 +109,29 @@ const shell = mount(app, {
     state = createGame(state.diff);
     shell.update(state);
   },
+  settings: () => settings,
+  setSettings(patch: Partial<Settings>) {
+    settings = { ...settings, ...patch };
+    saveSettings(storage, settings);
+    applySettings();
+  },
 });
 
-function after(save = true): void {
+/** 根据前后状态的差异决定放哪一声，避免每次点击都响 */
+function sfxFor(prev: GameState, next: GameState): Sfx | null {
+  if (next.phase === 'result' && prev.phase !== 'result') return 'win';
+  if (next.phase === 'battle' && (next.battle?.round ?? 0) > (prev.battle?.round ?? 0)) return 'hit';
+  if (next.scene !== prev.scene || next.level !== prev.level || next.phase !== prev.phase) return 'click';
+  return null;
+}
+
+function commit(next: GameState, save = true): void {
+  const prev = state;
+  state = next;
   if (save) persist();
   shell.update(state);
+  const sfx = sfxFor(prev, next);
+  if (sfx) audio.play(sfx);
 }
 
 // 键盘：1-4 选项 / 战斗行动，Esc 关弹层

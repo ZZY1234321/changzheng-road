@@ -727,3 +727,22 @@ button {
     height: 180px;
   }
 }
+
+/* 设置里的音量条 */
+.sheet .slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 2px;
+  font-size: 13px;
+}
+.sheet .slider input[type='range'] {
+  flex: 1;
+  accent-color: var(--red);
+}
+.sheet .slider output {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}

@@ -121,3 +121,27 @@ test.describe('TC-06 稳定性', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('TC-07 设置', () => {
+  test('音量与界面缩放改完刷新仍生效', async ({ page }) => {
+    await openGame(page);
+    await page.getByRole('button', { name: '设置' }).click();
+    await expect(page.locator('.sheet h2')).toHaveText('设置');
+
+    const slider = page.locator('.sheet input[type="range"]');
+    await slider.fill('30');
+    await page.getByRole('button', { name: '宽松', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.overlay')).toBeHidden();
+
+    await page.reload();
+    await expect(page.locator('#stage .choice').first()).toBeVisible();
+
+    const saved = await page.evaluate(() => {
+      const raw = localStorage.getItem('changzheng-settings');
+      return raw ? (JSON.parse(raw) as { volume: number; muted: boolean; uiScale: string }) : null;
+    });
+    expect(saved).toMatchObject({ volume: 30, uiScale: 'comfy' });
+    expect(await page.evaluate(() => document.getElementById('app')?.style.zoom)).toBe('1.08');
+  });
+});
