@@ -18,7 +18,8 @@ export default defineConfig({
   },
   projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } }],
   webServer: {
-    command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+    // 显式绑定 127.0.0.1：CI 上 localhost 可能先解析到 ::1，探测会一直等不到端口
+    command: 'pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
